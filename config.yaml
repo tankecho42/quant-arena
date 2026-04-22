@@ -1,0 +1,31 @@
+# TankEcho 策略竞技场配置
+initial_capital: 20000  # 每个策略的初始资金 USD
+
+# 行情
+tick_interval: 10        # tick间隔(秒)
+history_days: 180        # 回测/预热天数
+
+# 代理
+proxy: "http://127.0.0.1:7890"
+
+# 监控股票
+symbols:
+  - MU
+  - AAOI
+  - WDC
+  - STX
+
+# Arena 参数
+arena:
+  max_contestants: 10          # 同时跑的策略数
+  round_days: 7                # 每轮天数
+  elimination_top_n: 3         # 保留前N名不淘汰(即使负收益)
+  backtest_days: 90            # 新策略回测天数
+  max_generation_attempts: 100 # 生成新策略最大尝试次数
+
+# API
+api:
+  host: "0.0.0.0"
+  port: 30012
+
+db_path: "arena.db"

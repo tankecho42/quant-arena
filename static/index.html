@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>策略竞技场 v5</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0e17;color:#e0e0e0;font-family:-apple-system,'SF Pro','Helvetica Neue',sans-serif}
+
+.header{background:linear-gradient(135deg,#0f1923,#1a2332);padding:12px 24px;border-bottom:1px solid #1e2d3d;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.header h1{font-size:20px;font-weight:600}
+.header h1 span{color:#4fc3f7}
+.header .meta{font-size:13px;color:#78909c}
+.header .meta b{color:#4fc3f7}
+
+/* Market status badge */
+.market-badge{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600;margin-left:6px}
+.market-badge.open{background:#1b5e20;color:#69f0ae;animation:pulse-glow 2s ease-in-out infinite}
+.market-badge.closed{background:#37474f;color:#90a4ae}
+@keyframes pulse-glow{0%,100%{box-shadow:0 0 4px rgba(105,240,174,.3)}50%{box-shadow:0 0 12px rgba(105,240,174,.6)}}
+
+.price-bar{display:flex;gap:12px;flex-wrap:wrap;padding:10px 16px;background:#0d1117;border-bottom:1px solid #1e2d3d}
+.price-chip{display:flex;align-items:center;gap:6px;background:#111827;border:1px solid #1e2d3d;border-radius:8px;padding:6px 12px;font-size:13px;transition:border-color .3s}
+.price-chip .sym{font-weight:700;color:#e0e0e0;font-size:14px}
+.price-chip .val{font-weight:600;transition:color .3s}
+.price-chip .val.up{color:#ef5350}
+.price-chip .val.down{color:#26a69a}
+.price-chip .val.flat{color:#4fc3f7}
+.price-chip .change{font-size:11px;font-weight:500}
+.price-chip .change.up{color:#ef5350}
+.price-chip .change.down{color:#26a69a}
+.price-chip .change.flat{color:#607d8b}
+.price-chip .arrow{font-size:10px;transition:transform .3s}
+.price-chip.flash-up{border-color:#ef535044}
+.price-chip.flash-down{border-color:#26a69a44}
+
+/* Summary stats bar */
+.stats-bar{display:flex;gap:16px;flex-wrap:wrap;padding:10px 16px;background:#0d1117;border-bottom:1px solid #1e2d3d}
+.stat-item{display:flex;align-items:center;gap:6px;font-size:12px;color:#78909c}
+.stat-item .stat-val{font-weight:600;font-size:14px}
+.stat-item .stat-val.profit{color:#ef5350}
+.stat-item .stat-val.loss{color:#26a69a}
+.stat-item .stat-val.neutral{color:#4fc3f7}
+.stat-item .stat-label{font-size:11px;color:#607d8b}
+.stat-divider{width:1px;height:20px;background:#1e2d3d}
+
+/* Last update indicator */
+.last-update{font-size:11px;color:#455a64;margin-left:auto;display:flex;align-items:center;gap:4px}
+.last-update .refresh-dot{width:6px;height:6px;border-radius:50%;background:#69f0ae;display:inline-block;animation:blink 3s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:.4}50%{opacity:1}}
+
+.match-controls{background:#111827;border:1px solid #1e2d3d;border-radius:12px;padding:12px 16px;margin:16px auto 0;max-width:1440px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.state-indicator{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.state-dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.state-dot.running{background:#69f0ae;box-shadow:0 0 6px #69f0ae}
+.state-dot.paused{background:#ffab91;box-shadow:0 0 6px #ffab91}
+.state-dot.stopped{background:#ef9a9a;box-shadow:0 0 6px #ef9a9a}
+.divider{width:1px;height:24px;background:#1e2d3d}
+
+.match-controls button{background:#1a2332;color:#e0e0e0;border:1px solid #2a3a4d;padding:6px 16px;border-radius:6px;font-size:13px;cursor:pointer;transition:all .2s}
+.match-controls button:hover:not(:disabled){background:#263545}
+.match-controls button:disabled{opacity:.4;cursor:not-allowed}
+.match-controls button.btn-start{border-color:#2e7d32;color:#69f0ae}
+.match-controls button.btn-start:hover:not(:disabled){background:#1b5e20}
+.match-controls button.btn-pause{border-color:#e65100;color:#ffab91}
+.match-controls button.btn-pause:hover:not(:disabled){background:#bf360c}
+.match-controls button.btn-stop{border-color:#b71c1c;color:#ef9a9a}
+.match-controls button.btn-stop:hover:not(:disabled){background:#b71c1c;color:#fff}
+
+.tick-control{display:flex;align-items:center;gap:6px;font-size:13px;color:#90a4ae}
+.tick-control input[type="number"]{background:#1a2332;color:#e0e0e0;border:1px solid #2a3a4d;padding:4px 8px;border-radius:6px;font-size:13px;width:60px;text-align:center}
+.tick-control button{background:#1565c0!important;border-color:#1976d2!important}
+
+.container{max-width:1440px;margin:0 auto;padding:16px}
+.row{display:flex;gap:16px;margin-bottom:16px}
+.col-8{flex:8;min-width:0}
+.col-4{flex:4;min-width:0}
+.col-6{flex:6;min-width:0}
+.col-12{flex:12;width:100%;min-width:0}
+@media(max-width:1024px){.row{flex-direction:column}}
+
+.card{background:#111827;border:1px solid #1e2d3d;border-radius:12px;overflow:hidden}
+.card-title{padding:12px 16px;font-size:14px;font-weight:600;color:#90a4ae;border-bottom:1px solid #1e2d3d;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.badge{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:500}
+.badge-live{background:#1b5e20;color:#69f0ae}
+.badge-round{background:#1a237e;color:#82b1ff}
+.badge-profit{background:#1b5e20;color:#69f0ae}
+.badge-loss{background:#1a237e;color:#82b1ff}
+
+.chart-container{width:100%;height:400px}
+
+.ranking-table{width:100%;border-collapse:collapse}
+.ranking-table th{text-align:left;padding:8px 12px;font-size:11px;color:#607d8b;font-weight:600;text-transform:uppercase;border-bottom:1px solid #1e2d3d}
+.ranking-table td{padding:8px 12px;font-size:13px;border-bottom:1px solid #111827}
+.ranking-table tr:hover td{background:#1a2332;transition:background .15s}
+.ranking-table tr{transition:background .15s}
+.medal{font-size:16px}
+.positive{color:#ef5350}
+.negative{color:#26a69a}
+
+.holdings-cell{display:flex;flex-wrap:wrap;gap:4px}
+.hold-chip{font-size:11px;padding:2px 6px;border-radius:6px;background:#1a2332;color:#b0bec5;display:flex;align-items:center;gap:3px}
+.hold-chip .hold-pnl{font-weight:600}
+.hold-chip .hold-pnl.up{color:#ef5350}
+.hold-chip .hold-pnl.down{color:#26a69a}
+.desc-text{font-size:11px;color:#607d8b;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.name-link{color:#4fc3f7;cursor:pointer;text-decoration:none;font-weight:600;transition:color .2s}
+.name-link:hover{text-decoration:underline;color:#81d4fa}
+
+.contestant-status{font-size:10px;padding:1px 6px;border-radius:8px;margin-left:4px;font-weight:500}
+.contestant-status.active{background:#1b5e2044;color:#69f0ae}
+.contestant-status.eliminated{background:#b71c1c44;color:#ef9a9a}
+
+/* Sort headers */
+.sort-header{cursor:pointer;user-select:none;transition:color .2s;white-space:nowrap}
+.sort-header:hover{color:#4fc3f7}
+.sort-arrow{font-size:9px;margin-left:3px;opacity:.4}
+.sort-arrow.active{opacity:1;color:#4fc3f7}
+
+/* Chart toolbar */
+.chart-toolbar{display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid #1e2d3d;flex-wrap:wrap;gap:8px}
+.toolbar-group{display:flex;align-items:center;gap:6px}
+.toolbar-label{font-size:11px;color:#607d8b}
+.time-btn{background:#1a2332;color:#90a4ae;border:1px solid #2a3a4d;padding:3px 10px;border-radius:4px;font-size:11px;cursor:pointer;transition:all .2s}
+.time-btn:hover{background:#263545;color:#e0e0e0}
+.time-btn.active{background:#1565c0;border-color:#1976d2;color:#fff}
+
+/* Toggle switch */
+.toggle-switch{position:relative;width:32px;height:18px;display:inline-block;vertical-align:middle}
+.toggle-switch input{opacity:0;width:0;height:0}
+.toggle-slider{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background:#37474f;border-radius:18px;transition:.3s}
+.toggle-slider:before{position:absolute;content:'';height:14px;width:14px;left:2px;bottom:2px;background:#90a4ae;border-radius:50%;transition:.3s}
+.toggle-switch input:checked+.toggle-slider{background:#1565c0}
+.toggle-switch input:checked+.toggle-slider:before{transform:translateX(14px);background:#fff}
+.yaxis-inputs{display:none;align-items:center;gap:4px}
+.yaxis-inputs input{background:#0d1117;color:#e0e0e0;border:1px solid #2a3a4d;padding:2px 6px;border-radius:4px;font-size:11px;width:72px;text-align:center}
+.yaxis-inputs input:disabled{opacity:.4}
+
+/* MA toggles */
+.ma-toggles{display:flex;gap:4px;padding:6px 16px;border-bottom:1px solid #1e2d3d;align-items:center}
+.ma-toggles .toolbar-label{margin-right:4px}
+.ma-btn{background:#1a2332;color:#607d8b;border:1px solid #2a3a4d;padding:2px 8px;border-radius:4px;font-size:10px;cursor:pointer;transition:all .2s}
+.ma-btn:hover{background:#263545}
+.ma-btn.active{color:#fff}
+.ma-btn[data-period="5"].active{background:#ef5350;border-color:#ef5350}
+.ma-btn[data-period="10"].active{background:#ffca28;border-color:#ffca28;color:#111}
+.ma-btn[data-period="20"].active{background:#42a5f5;border-color:#42a5f5}
+
+/* Kline tabs */
+.kline-tabs{display:flex;gap:0;padding:0 16px;border-bottom:1px solid #1e2d3d}
+.kline-tab{padding:8px 20px;font-size:13px;color:#607d8b;cursor:pointer;border-bottom:2px solid transparent;transition:all .2s}
+.kline-tab:hover{color:#90a4ae;background:#11182722}
+.kline-tab.active{color:#4fc3f7;border-bottom-color:#4fc3f7}
+
+/* Modal */
+.modal-overlay{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:1000;align-items:center;justify-content:center;padding:16px}
+.modal-overlay.show{display:flex}
+.modal{background:#111827;border:1px solid #1e2d3d;border-radius:12px;width:100%;max-width:800px;max-height:90vh;display:flex;flex-direction:column;overflow:hidden}
+.modal-header{padding:16px 20px;border-bottom:1px solid #1e2d3d;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.modal-header h2{font-size:18px;color:#e0e0e0;font-weight:600}
+.modal-close{background:none;border:none;color:#607d8b;font-size:24px;cursor:pointer;padding:4px 8px;line-height:1;transition:color .2s}
+.modal-close:hover{color:#e0e0e0}
+.modal-body{padding:20px;overflow-y:auto;flex:1}
+.modal-section{margin-bottom:20px}
+.modal-section h3{font-size:14px;color:#90a4ae;margin-bottom:8px;font-weight:600}
+.modal-section p{font-size:13px;color:#b0bec5;line-height:1.6}
+
+.modal-mini-chart{background:#0d1117;border:1px solid #1e2d3d;border-radius:8px;overflow:hidden}
+
+/* Enhanced holding card */
+.holdings-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.holding-card{background:#1a2332;border:1px solid #2a3a4d;border-radius:8px;padding:10px 12px;font-size:12px;transition:border-color .2s}
+.holding-card:hover{border-color:#3a4a5d}
+.holding-card .sym-name{font-weight:700;color:#e0e0e0;font-size:14px;display:flex;justify-content:space-between;align-items:center}
+.holding-card .sym-name .hold-pnl-badge{font-size:11px;font-weight:600;padding:1px 6px;border-radius:6px}
+.holding-card .sym-name .hold-pnl-badge.up{background:#1b5e2044;color:#ef5350}
+.holding-card .sym-name .hold-pnl-badge.down{background:#1a237e44;color:#26a69a}
+.holding-card .detail{color:#90a4ae;margin-top:4px;line-height:1.8}
+.holding-card .detail .pnl-row{display:flex;justify-content:space-between}
+.holding-card .detail .pnl-row .pnl-val.up{color:#ef5350;font-weight:600}
+.holding-card .detail .pnl-row .pnl-val.down{color:#26a69a;font-weight:600}
+
+/* Contestant summary in modal */
+.contestant-summary{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:8px}
+.summary-item{background:#1a2332;border:1px solid #2a3a4d;border-radius:8px;padding:10px 12px;text-align:center}
+.summary-item .s-label{font-size:11px;color:#607d8b;margin-bottom:4px}
+.summary-item .s-value{font-size:18px;font-weight:700}
+.summary-item .s-value.profit{color:#ef5350}
+.summary-item .s-value.loss{color:#26a69a}
+.summary-item .s-value.neutral{color:#4fc3f7}
+
+.code-block{background:#0d1117;border:1px solid #1e2d3d;border-radius:8px;padding:12px 16px;font-family:'SF Mono','Fira Code',monospace;font-size:12px;color:#b0bec5;white-space:pre-wrap;word-break:break-all;max-height:400px;overflow-y:auto;line-height:1.5}
+
+.trades-table{width:100%;border-collapse:collapse;font-size:12px}
+.trades-table th{text-align:left;padding:6px 10px;font-size:11px;color:#607d8b;font-weight:600;border-bottom:1px solid #1e2d3d}
+.trades-table td{padding:6px 10px;border-bottom:1px solid #111827;color:#b0bec5}
+.trades-table tr:hover td{background:#1a2332;transition:background .15s}
+.trade-filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.trade-filters select,.trade-filters span{font-size:12px;background:#1a2332;color:#b0bec5;border:1px solid #1e2d3d;border-radius:4px;padding:3px 8px}
+.trade-pager{display:flex;gap:6px;align-items:center;justify-content:center;padding:8px 0}
+.trade-pager button{background:#1a2332;color:#b0bec5;border:1px solid #1e2d3d;border-radius:4px;padding:4px 12px;font-size:12px;cursor:pointer}
+.trade-pager button:hover:not(:disabled){background:#263545}
+.trade-pager button:disabled{opacity:.4;cursor:default}
+.trade-pager select{background:#1a2332;color:#b0bec5;border:1px solid #1e2d3d;border-radius:4px;padding:3px 6px;font-size:12px}
+.trade-pager .page-info{color:#607d8b;font-size:11px}
+
+.loading{display:flex;align-items:center;justify-content:center;height:200px;color:#607d8b;font-size:14px}
+
+/* Skeleton loading */
+.skeleton{background:linear-gradient(90deg,#1a2332 25%,#263545 50%,#1a2332 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;border-radius:4px}
+@keyframes shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
+.skeleton-row td{padding:6px 12px!important;border-bottom:1px solid #111827!important}
+.skeleton-block{height:28px;width:100%}
+
+/* Toast notifications */
+.toast-container{position:fixed;bottom:20px;right:20px;z-index:2000;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.toast{background:#1a2332;border:1px solid #2a3a4d;color:#e0e0e0;padding:10px 16px;border-radius:8px;font-size:13px;opacity:0;transform:translateX(100%);transition:all .3s ease;max-width:320px;pointer-events:auto}
+.toast.show{opacity:1;transform:translateX(0)}
+.toast-error{border-left:3px solid #ef5350}
+.toast-success{border-left:3px solid #69f0ae}
+.toast-info{border-left:3px solid #4fc3f7}
+
+/* Reset button */
+.btn-reset{border-color:#4a148c!important;color:#ce93d8!important}
+.btn-reset:hover:not(:disabled){background:#4a148c!important;color:#fff!important}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1><span>策略竞技场</span> <span style="font-size:13px;color:#607d8b">v5</span></h1>
+  <div class="meta" id="meta">加载中...</div>
+</div>
+
+<div class="price-bar" id="priceBar"></div>
+
+<div class="stats-bar" id="statsBar">
+  <span style="color:#607d8b;font-size:12px">赛况概览</span>
+  <div class="stat-divider"></div>
+  <div class="stat-item"><span class="stat-label">盈利</span><span class="stat-val profit" id="statProfit">--</span></div>
+  <div class="stat-item"><span class="stat-label">亏损</span><span class="stat-val loss" id="statLoss">--</span></div>
+  <div class="stat-divider"></div>
+  <div class="stat-item"><span class="stat-label">平均收益率</span><span class="stat-val neutral" id="statAvgRet">--</span></div>
+  <div class="stat-item"><span class="stat-label">最佳选手</span><span class="stat-val neutral" id="statBest">--</span></div>
+  <div class="stat-divider"></div>
+  <div class="stat-item"><span class="stat-label">最高收益</span><span class="stat-val profit" id="statMaxRet">--</span></div>
+  <div class="stat-item"><span class="stat-label">最低收益</span><span class="stat-val loss" id="statMinRet">--</span></div>
+  <div class="last-update" id="lastUpdate"><span class="refresh-dot"></span>更新中...</div>
+</div>
+
+<div class="match-controls" id="matchControls">
+  <div class="state-indicator">
+    <span class="state-dot stopped" id="stateDot"></span>
+    <span id="stateLabel">--</span>
+  </div>
+  <div class="divider"></div>
+  <button class="btn-start" id="btnStart" onclick="matchStart()">&#9654; 开始</button>
+  <button class="btn-pause" id="btnPause" onclick="matchPause()">&#9208; 暂停</button>
+  <button class="btn-stop" id="btnStop" onclick="matchStop()">&#9209; 停止</button>
+  <div class="divider"></div>
+  <div class="tick-control">
+    Tick: <input type="number" id="tickInput" min="5" max="600" value="10" step="5">s
+    <button onclick="setTickInterval()">设置</button>
+  </div>
+  <div class="divider"></div>
+  <button class="btn-pause" style="border-color:#e65100" onclick="forceDailyEval()">&#9889; 盘后评比</button>
+  <button class="btn-reset" onclick="resetArena()">&#8635; 重置竞技场</button>
+  <span style="font-size:11px;color:#607d8b" id="evalStatus"></span>
+</div>
+
+<div class="container">
+
+  <!-- Rankings -->
+  <div class="row">
+    <div class="col-12">
+      <div class="card">
+        <div class="card-title">
+          全局排名
+          <span class="badge badge-live" id="contestantCount">--</span>
+          <span class="badge badge-round" id="roundBadge">--</span>
+        </div>
+        <div style="overflow-x:auto">
+        <table class="ranking-table">
+          <thead><tr>
+            <th class="sort-header" data-sort="index" onclick="sortBy('index')">排名 <span class="sort-arrow active">&#9660;</span></th>
+            <th class="sort-header" data-sort="name" onclick="sortBy('name')">选手 <span class="sort-arrow">&#8645;</span></th>
+            <th>策略描述</th>
+            <th class="sort-header" data-sort="return_pct" onclick="sortBy('return_pct')">收益率 <span class="sort-arrow">&#8645;</span></th>
+            <th class="sort-header" data-sort="market_value" onclick="sortBy('market_value')">总资产 <span class="sort-arrow">&#8645;</span></th>
+            <th class="sort-header" data-sort="cash" onclick="sortBy('cash')">现金 <span class="sort-arrow">&#8645;</span></th>
+            <th>持仓 (盈亏)</th>
+            <th class="sort-header" data-sort="win_rate" onclick="sortBy('win_rate')">胜率 <span class="sort-arrow">&#8645;</span></th>
+            <th class="sort-header" data-sort="generation" onclick="sortBy('generation')">Gen <span class="sort-arrow">&#8645;</span></th>
+          </tr></thead>
+          <tbody id="rankingBody">
+            <tr class="skeleton-row"><td colspan="8"><div class="skeleton skeleton-block"></div></td></tr>
+            <tr class="skeleton-row"><td colspan="8"><div class="skeleton skeleton-block"></div></td></tr>
+            <tr class="skeleton-row"><td colspan="8"><div class="skeleton skeleton-block"></div></td></tr>
+            <tr class="skeleton-row"><td colspan="8"><div class="skeleton skeleton-block"></div></td></tr>
+            <tr class="skeleton-row"><td colspan="8"><div class="skeleton skeleton-block"></div></td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Curves + Kline side by side -->
+  <div class="row">
+    <div class="col-8">
+      <div class="card">
+        <div class="card-title">资产曲线</div>
+        <div class="chart-toolbar">
+          <div class="toolbar-group">
+            <span class="toolbar-label">时间范围:</span>
+            <button class="time-btn active" onclick="setTimeRange('all',this)">全部</button>
+            <button class="time-btn" onclick="setTimeRange('12h',this)">12h</button>
+            <button class="time-btn" onclick="setTimeRange('4h',this)">4h</button>
+            <button class="time-btn" onclick="setTimeRange('1h',this)">1h</button>
+          </div>
+          <div class="toolbar-group">
+            <span class="toolbar-label">Y轴:</span>
+            <label class="toggle-switch"><input type="checkbox" id="yaxisLockToggle" onchange="toggleYAxisLock(this.checked)"><span class="toggle-slider"></span></label>
+            <span class="toolbar-label" id="yaxisLabel">自动</span>
+            <div class="yaxis-inputs" id="yaxisInputs">
+              <input type="number" id="yMinInput" value="18000" onchange="updateYAxisRange()" placeholder="Min">
+              <span style="color:#607d8b;font-size:11px">~</span>
+              <input type="number" id="yMaxInput" value="22000" onchange="updateYAxisRange()" placeholder="Max">
+            </div>
+          </div>
+        </div>
+        <div id="curveChart" class="chart-container"></div>
+      </div>
+    </div>
+    <div class="col-4">
+      <div class="card">
+        <div class="card-title">K线图</div>
+        <div class="ma-toggles">
+          <span class="toolbar-label">均线:</span>
+          <button class="ma-btn active" data-period="5" onclick="toggleMA(5,this)">MA5</button>
+          <button class="ma-btn active" data-period="10" onclick="toggleMA(10,this)">MA10</button>
+          <button class="ma-btn" data-period="20" onclick="toggleMA(20,this)">MA20</button>
+        </div>
+        <div class="kline-tabs" id="klineTabs">
+          <div class="kline-tab active" data-sym="MU" onclick="switchKline('MU')">MU</div>
+          <div class="kline-tab" data-sym="AAOI" onclick="switchKline('AAOI')">AAOI</div>
+          <div class="kline-tab" data-sym="WDC" onclick="switchKline('WDC')">WDC</div>
+          <div class="kline-tab" data-sym="STX" onclick="switchKline('STX')">STX</div>
+        </div>
+        <div id="klineChart" style="width:100%;height:340px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rounds + Eliminations side by side -->
+  <div class="row">
+    <div class="col-6">
+      <div class="card">
+        <div class="card-title">轮次历史</div>
+        <div style="overflow-x:auto">
+        <table class="ranking-table">
+          <thead><tr><th>Round</th><th>开始</th><th>结束</th><th>状态</th></tr></thead>
+          <tbody id="roundsBody">
+            <tr class="skeleton-row"><td colspan="4"><div class="skeleton skeleton-block"></div></td></tr>
+            <tr class="skeleton-row"><td colspan="4"><div class="skeleton skeleton-block"></div></td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+    </div>
+    <div class="col-6">
+      <div class="card">
+        <div class="card-title">淘汰历史</div>
+        <div style="overflow-x:auto">
+        <table class="ranking-table">
+          <thead><tr><th>策略</th><th>收益率</th><th>原因</th><th>轮次</th><th>时间</th></tr></thead>
+          <tbody id="elimBody">
+            <tr class="skeleton-row"><td colspan="5"><div class="skeleton skeleton-block"></div></td></tr>
+            <tr class="skeleton-row"><td colspan="5"><div class="skeleton skeleton-block"></div></td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Toast container -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- Contestant Detail Modal -->
+<div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modalTitle">选手详情</h2>
+      <button class="modal-close" onclick="closeModal()">&times;</button>
+    </div>
+    <div class="modal-body" id="modalBody">
+      <div class="loading">加载中...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = window.location.origin;
+const SYMBOLS = ['MU','AAOI','WDC','STX'];
+const SESSION_MAP = {
+  pre_market:{label:'盘前',color:'#ffab91'},
+  regular:{label:'正股',color:'#69f0ae'},
+  post_market:{label:'盘后',color:'#80cbc4'},
+  closed:{label:'休市',color:'#607d8b'},
+};
+
+// ── State ──
+let allStatus = null;
+let nameToId = {};
+let curveChart = null;
+let klineChart = null;
+let currentKlineSym = 'MU';
+let prevPrices = {};
+let latestPrices = {};
+let rankingsData = [];
+let sortCol = 'index';
+let sortDir = -1;
+let curveData = null;
+let klineRawData = null;
+let maVisible = { 5: true, 10: true, 20: false };
+let yAxisLocked = false;
+let yAxisMin = 18000;
+let yAxisMax = 22000;
+let currentZoomStart = 0;
+let currentZoomEnd = 100;
+let modalMiniChart = null;
+
+const COLORS = [
+  '#ef5350','#26a69a','#42a5f5','#ffca28','#ab47bc',
+  '#ff7043','#66bb6a','#5c6bc0','#ec407a','#26c6da'
+];
+
+// ── Utility: data cache ──
+const _cache = new Map();
+async function cachedFetch(url, ttl = 10000) {
+  const now = Date.now();
+  const cached = _cache.get(url);
+  if (cached && now - cached.ts < ttl) return cached.data;
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const data = await resp.json();
+  _cache.set(url, { data, ts: now });
+  return data;
+}
+
+// ── Utility: toast notifications ──
+function showToast(msg, type = 'error') {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.textContent = msg;
+  container.appendChild(toast);
+  requestAnimationFrame(() => toast.classList.add('show'));
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 300);
+  }, 3500);
+}
+
+// ── Utility: MA calculation ──
+function calcMA(closes, period) {
+  const result = [];
+  for (let i = 0; i < closes.length; i++) {
+    if (i < period - 1) { result.push(null); continue; }
+    let sum = 0;
+    for (let j = 0; j < period; j++) sum += closes[i - j];
+    result.push(+(sum / period).toFixed(2));
+  }
+  return result;
+}
+
+function formatRet(pct) {
+  const v = pct || 0;
+  const cls = v >= 0 ? 'positive' : 'negative';
+  return `<span class="${cls}">${v >= 0 ? '+' : ''}${v.toFixed(2)}%</span>`;
+}
+
+function formatMoney(v) {
+  return v >= 0 ? `+$${v.toLocaleString(undefined,{maximumFractionDigits:0})}` : `-$${Math.abs(v).toLocaleString(undefined,{maximumFractionDigits:0})}`;
+}
+
+function formatWinRate(wr, wins, losses, total) {
+  if (!total && !wins && !losses) return '<span style="color:#607d8b;font-size:11px">-</span>';
+  const w = wins || 0, l = losses || 0, sells = w + l;
+  if (sells === 0) return `<span style="color:#607d8b;font-size:11px">${total||0}笔/未平仓</span>`;
+  const pct = (wr * 100).toFixed(0);
+  const color = wr >= 0.6 ? '#4caf50' : wr >= 0.4 ? '#ffa726' : '#ef5350';
+  return `<span style="color:${color};font-weight:600">${pct}%</span><span style="color:#607d8b;font-size:10px"> (${w}W/${l}L)</span>`;
+}
+
+function calcHoldingPnl(holdings, prices) {
+  if (!holdings || !prices) return {};
+  const result = {};
+  for (const [sym, h] of Object.entries(holdings)) {
+    const price = prices[sym];
+    const cost = h.avg_cost || 0;
+    const qty = h.qty || 0;
+    if (price && qty > 0) {
+      const pnl = (price - cost) * qty;
+      const pnlPct = cost > 0 ? ((price - cost) / cost * 100) : 0;
+      result[sym] = { price, cost, qty, pnl, pnlPct };
+    }
+  }
+  return result;
+}
+
+// ── Name -> ID mapping ──
+function buildNameIdMap() {
+  if (!allStatus || !allStatus.rankings) return;
+  for (const r of allStatus.rankings) {
+    if (r.name && r.contestant_id) nameToId[r.name] = r.contestant_id;
+  }
+}
+
+// ── Price ticker with change tracking ──
+function renderPrices(prices) {
+  const bar = document.getElementById('priceBar');
+  if (!prices || !Object.keys(prices).length) {
+    bar.innerHTML = '<span style="color:#607d8b;font-size:13px">暂无行情</span>';
+    return;
+  }
+
+  latestPrices = prices;
+  bar.innerHTML = Object.entries(prices).map(([sym, price]) => {
+    const prev = prevPrices[sym];
+    let direction = 'flat', changeStr = '0.00%';
+    if (prev && prev !== 0) {
+      const change = ((price - prev) / prev) * 100;
+      direction = change > 0.001 ? 'up' : change < -0.001 ? 'down' : 'flat';
+      changeStr = (change >= 0 ? '+' : '') + change.toFixed(2) + '%';
+    }
+    const arrow = direction === 'up' ? '▲' : direction === 'down' ? '▼' : '●';
+    const flashClass = direction === 'up' ? 'flash-up' : direction === 'down' ? 'flash-down' : '';
+    return `<div class="price-chip ${flashClass}">
+      <span class="sym">${sym}</span>
+      <span class="val ${direction}">$${price.toFixed(2)}</span>
+      <span class="arrow">${arrow}</span>
+      <span class="change ${direction}">${changeStr}</span>
+    </div>`;
+  }).join('');
+
+  setTimeout(() => {
+    document.querySelectorAll('.price-chip').forEach(el => {
+      el.classList.remove('flash-up', 'flash-down');
+    });
+  }, 800);
+
+  prevPrices = { ...prices };
+}
+
+// ── Summary stats bar ──
+function renderStats(rankings) {
+  if (!rankings || !rankings.length) return;
+  const returns = rankings.map(r => r.return_pct || 0);
+  const profitCount = returns.filter(r => r > 0).length;
+  const lossCount = returns.filter(r => r < 0).length;
+  const avgRet = returns.reduce((a, b) => a + b, 0) / returns.length;
+  const maxRet = Math.max(...returns);
+  const minRet = Math.min(...returns);
+  const best = rankings[0];
+
+  document.getElementById('statProfit').textContent = `${profitCount} 人`;
+  document.getElementById('statLoss').textContent = `${lossCount} 人`;
+  document.getElementById('statAvgRet').textContent = (avgRet >= 0 ? '+' : '') + avgRet.toFixed(2) + '%';
+  document.getElementById('statAvgRet').className = 'stat-val ' + (avgRet >= 0 ? 'profit' : 'loss');
+  document.getElementById('statBest').textContent = best.name;
+  document.getElementById('statMaxRet').textContent = '+' + maxRet.toFixed(2) + '%';
+  document.getElementById('statMaxRet').className = 'stat-val ' + (maxRet >= 0 ? 'profit' : 'loss');
+  document.getElementById('statMinRet').textContent = (minRet >= 0 ? '+' : '') + minRet.toFixed(2) + '%';
+  document.getElementById('statMinRet').className = 'stat-val ' + (minRet >= 0 ? 'profit' : 'loss');
+}
+
+// ── Sort indicators ──
+function updateSortIndicators() {
+  document.querySelectorAll('.sort-header').forEach(th => {
+    const arrow = th.querySelector('.sort-arrow');
+    if (!arrow) return;
+    const col = th.dataset.sort;
+    if (col === sortCol) {
+      arrow.textContent = sortDir === 1 ? '▲' : '▼';
+      arrow.classList.add('active');
+    } else {
+      arrow.textContent = '⇅';
+      arrow.classList.remove('active');
+    }
+  });
+}
+
+function sortBy(col) {
+  if (sortCol === col) {
+    sortDir *= -1;
+  } else {
+    sortCol = col;
+    sortDir = col === 'name' ? 1 : -1;
+  }
+  updateSortIndicators();
+  renderRankings(rankingsData);
+}
+
+// ── Rankings with sorting and per-holding P&L ──
+function renderRankings(data) {
+  const tbody = document.getElementById('rankingBody');
+  const medals = ['🥇','🥈','🥉'];
+  if (!data || !data.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#607d8b;padding:32px">暂无选手数据</td></tr>';
+    return;
+  }
+
+  let sorted = [...data];
+  if (sortCol === 'index') {
+    // keep original order (already sorted by backend)
+  } else {
+    sorted.sort((a, b) => {
+      let va = a[sortCol], vb = b[sortCol];
+      if (va == null) va = sortDir === 1 ? Infinity : -Infinity;
+      if (vb == null) vb = sortDir === 1 ? Infinity : -Infinity;
+      if (typeof va === 'string') return sortDir * va.localeCompare(vb);
+      return sortDir * (va - vb);
+    });
+  }
+
+  tbody.innerHTML = sorted.map((r, i) => {
+    const medal = i < 3 ? `<span class="medal">${medals[i]}</span>` : `${i+1}`;
+    const holdings = r.holdings || {};
+    const holdPnlMap = calcHoldingPnl(holdings, latestPrices);
+    const holdKeys = Object.keys(holdings);
+    const holdChips = holdKeys.length
+      ? holdKeys.map(sym => {
+          const h = holdings[sym];
+          const pnl = holdPnlMap[sym];
+          const pnlHtml = pnl
+            ? `<span class="hold-pnl ${pnl.pnl >= 0 ? 'up' : 'down'}">${pnl.pnl >= 0 ? '+' : ''}${pnl.pnlPct.toFixed(1)}%</span>`
+            : '';
+          return `<span class="hold-chip">${sym}:${h.qty} @$${(h.avg_cost||0).toFixed(0)} ${pnlHtml}</span>`;
+        }).join('')
+      : '<span style="color:#607d8b;font-size:11px">空仓</span>';
+    const desc = (r.description||'').substring(0, 60);
+    const loaded = r.strategy_loaded ? '' : ' ⚠️';
+    return `<tr>
+      <td>${medal}</td>
+      <td><a class="name-link" onclick="openContestantModal('${r.name.replace(/'/g,"\\'")}')">${r.name}${loaded}</a></td>
+      <td class="desc-text" title="${(r.description||'').replace(/"/g,'&quot;')}">${desc}</td>
+      <td>${formatRet(r.return_pct)}</td>
+      <td>$${(r.market_value||0).toLocaleString(undefined,{maximumFractionDigits:0})}</td>
+      <td style="color:#78909c">$${(r.cash||0).toLocaleString(undefined,{maximumFractionDigits:0})}</td>
+      <td><div class="holdings-cell">${holdChips}</div></td>
+      <td>${formatWinRate(r.win_rate, r.win_count, r.loss_count, r.total_trades)}</td>
+      <td style="color:#607d8b">G${r.generation||0}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ── Asset Curves with dataZoom and Y-axis lock ──
+async function loadCurves() {
+  try {
+    if (curveChart) {
+      try {
+        const opt = curveChart.getOption();
+        if (opt.dataZoom && opt.dataZoom.length) {
+          currentZoomStart = opt.dataZoom[0].start;
+          currentZoomEnd = opt.dataZoom[0].end;
+        }
+      } catch(e) {}
+    }
+    const data = await cachedFetch(`${API}/api/curves`, 10000);
+    curveData = data;
+    renderCurves();
+  } catch(e) {
+    showToast('资产曲线加载失败', 'error');
+    console.error('curves error', e);
+  }
+}
+
+function renderCurves() {
+  if (!curveData) return;
+  if (!curveChart) {
+    curveChart = echarts.init(document.getElementById('curveChart'), 'dark');
+    window.addEventListener('resize', () => curveChart?.resize());
+    curveChart.on('datazoom', () => {
+      document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
+    });
+  }
+  const dates = curveData.dates || [];
+  const series = curveData.series || [];
+  const initial = curveData.initial_capital || 20000;
+
+  if (!dates.length || !series.length) {
+    curveChart.setOption({
+      backgroundColor:'#111827',
+      title:{text:'等待数据...',left:'center',top:'center',textStyle:{color:'#607d8b',fontSize:14}}
+    }, true);
+    return;
+  }
+
+  const lineSeries = series.map((s, i) => ({
+    name: s.name,
+    type: 'line',
+    data: s.values,
+    smooth: true,
+    symbol: 'none',
+    lineStyle: { width: 2, color: COLORS[i % COLORS.length] },
+    itemStyle: { color: COLORS[i % COLORS.length] },
+  }));
+
+  lineSeries.push({
+    name: '初始资金',
+    type: 'line',
+    data: dates.map(() => initial),
+    lineStyle: { width: 1, color: '#455a64', type: 'dashed' },
+    itemStyle: { color: '#455a64' },
+    symbol: 'none',
+    z: 0,
+  });
+
+  let yMin, yMax;
+  if (yAxisLocked) {
+    yMin = yAxisMin;
+    yMax = yAxisMax;
+  } else {
+    const allVals = series.flatMap(s => s.values.filter(v => v != null));
+    if (allVals.length) {
+      const lo = Math.min(...allVals, initial), hi = Math.max(...allVals, initial);
+      const margin = (hi - lo) * 0.1 || 1;
+      yMin = Math.floor(lo - margin);
+      yMax = Math.ceil(hi + margin);
+    }
+  }
+
+  curveChart.setOption({
+    backgroundColor: '#111827',
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: '#1a2332',
+      borderColor: '#2a3a4d',
+      textStyle: { color: '#e0e0e0', fontSize: 12 },
+      formatter: function(params) {
+        let tip = `<div style="font-weight:600;margin-bottom:4px">${params[0].axisValue}</div>`;
+        params.forEach(p => {
+          if (p.seriesName === '初始资金') return;
+          tip += `<div style="display:flex;justify-content:space-between;gap:16px">`
+            + `<span>${p.marker} ${p.seriesName}</span>`
+            + `<span style="font-weight:600">$${Number(p.value).toLocaleString(undefined,{maximumFractionDigits:0})}</span>`
+            + `</div>`;
+        });
+        return tip;
+      }
+    },
+    legend: {
+      type: 'scroll',
+      bottom: 0,
+      textStyle: { color: '#90a4ae', fontSize: 11 },
+      pageTextStyle: { color: '#90a4ae' },
+      data: [...series.map(s => s.name), '初始资金'],
+    },
+    grid: { left: '6%', right: '3%', top: '6%', bottom: '18%' },
+    xAxis: {
+      type: 'category',
+      data: dates,
+      axisLabel: { color: '#607d8b', fontSize: 10 },
+      axisLine: { lineStyle: { color: '#1e2d3d' } },
+    },
+    yAxis: {
+      type: 'value',
+      min: yMin, max: yMax,
+      splitLine: { lineStyle: { color: '#1e2d3d' } },
+      axisLabel: { color: '#607d8b', formatter: v => '$' + (v/1000).toFixed(1) + 'k' },
+    },
+    dataZoom: [
+      {
+        type: 'slider',
+        xAxisIndex: 0,
+        start: currentZoomStart,
+        end: currentZoomEnd,
+        height: 20,
+        bottom: 6,
+        borderColor: '#2a3a4d',
+        backgroundColor: '#0d1117',
+        fillerColor: 'rgba(79,195,247,0.08)',
+        handleStyle: { color: '#4fc3f7', borderColor: '#4fc3f7' },
+        textStyle: { color: '#607d8b', fontSize: 10 },
+        dataBackground: { lineStyle: { color: '#2a3a4d' }, areaStyle: { color: '#1a2332' } },
+        selectedDataBackground: { lineStyle: { color: '#4fc3f7' }, areaStyle: { color: 'rgba(79,195,247,0.1)' } },
+      },
+      {
+        type: 'inside',
+        xAxisIndex: 0,
+      },
+    ],
+    series: lineSeries,
+    axisPointer: { lineStyle: { color: '#2a3a4d' } },
+  }, true);
+}
+
+function setTimeRange(range, btn) {
+  document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  if (!curveChart || !curveData || !curveData.dates.length) return;
+  const total = curveData.dates.length;
+  const tickInterval = allStatus?.tick_interval || 10;
+  const pph = 3600 / tickInterval;
+  let pts;
+  switch(range) {
+    case '1h': pts = pph; break;
+    case '4h': pts = pph * 4; break;
+    case '12h': pts = pph * 12; break;
+    default: pts = total;
+  }
+  const start = Math.max(0, (1 - Math.min(pts, total) / total)) * 100;
+  currentZoomStart = start;
+  currentZoomEnd = 100;
+  curveChart.dispatchAction({ type: 'dataZoom', start, end: 100, xAxisIndex: 0 });
+}
+
+function toggleYAxisLock(locked) {
+  yAxisLocked = locked;
+  document.getElementById('yaxisInputs').style.display = locked ? 'flex' : 'none';
+  document.getElementById('yaxisLabel').textContent = locked ? '锁定' : '自动';
+  document.getElementById('yMinInput').disabled = !locked;
+  document.getElementById('yMaxInput').disabled = !locked;
+  renderCurves();
+}
+
+function updateYAxisRange() {
+  yAxisMin = parseFloat(document.getElementById('yMinInput').value) || 0;
+  yAxisMax = parseFloat(document.getElementById('yMaxInput').value) || 30000;
+  if (yAxisMin >= yAxisMax) {
+    showToast('Y轴范围无效: Min 必须小于 Max', 'error');
+    return;
+  }
+  renderCurves();
+}
+
+// ── Kline chart with MA overlays ──
+async function loadKline(symbol) {
+  try {
+    const data = await cachedFetch(`${API}/api/kline/${symbol}?count=200`, 60000);
+    klineRawData = data;
+    renderKline();
+  } catch(e) {
+    showToast('K线数据加载失败', 'error');
+    console.error('kline error', e);
+  }
+}
+
+function renderKline() {
+  if (!klineRawData || !klineRawData.length) return;
+  if (!klineChart) {
+    klineChart = echarts.init(document.getElementById('klineChart'), 'dark');
+    window.addEventListener('resize', () => klineChart?.resize());
+  }
+  const symbol = currentKlineSym;
+  const data = klineRawData;
+
+  const dates = data.map(d => d.date);
+  const ohlc = data.map(d => [d.open, d.close, d.low, d.high]);
+  const volumes = data.map(d => d.volume);
+  const volColors = data.map(d => d.close >= d.open ? '#ef5350' : '#26a69a');
+  const closes = data.map(d => d.close);
+
+  const allSeries = [
+    {
+      name: symbol,
+      type: 'candlestick',
+      data: ohlc,
+      xAxisIndex: 0,
+      yAxisIndex: 0,
+      itemStyle: { color: '#ef5350', color0: '#26a69a', borderColor: '#ef5350', borderColor0: '#26a69a' },
+    },
+    {
+      name: '成交量',
+      type: 'bar',
+      data: volumes.map((v, i) => ({ value: v, itemStyle: { color: volColors[i] } })),
+      xAxisIndex: 1,
+      yAxisIndex: 1,
+    },
+  ];
+
+  const MA_COLORS = { 5: '#ef5350', 10: '#ffca28', 20: '#42a5f5' };
+  for (const [period, visible] of Object.entries(maVisible)) {
+    if (!visible) continue;
+    const p = parseInt(period);
+    const maData = calcMA(closes, p);
+    allSeries.push({
+      name: 'MA' + period,
+      type: 'line',
+      data: maData,
+      smooth: true,
+      symbol: 'none',
+      lineStyle: { width: 1, color: MA_COLORS[p] },
+      itemStyle: { color: MA_COLORS[p] },
+      xAxisIndex: 0,
+      yAxisIndex: 0,
+    });
+  }
+
+  klineChart.setOption({
+    backgroundColor: '#111827',
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'cross', lineStyle: { color: '#2a3a4d' } },
+      backgroundColor: '#1a2332',
+      borderColor: '#2a3a4d',
+      textStyle: { color: '#e0e0e0', fontSize: 12 },
+    },
+    legend: {
+      data: [...Object.keys(maVisible).map(p => 'MA' + p)],
+      selected: Object.fromEntries(Object.keys(maVisible).map(p => ['MA' + p, maVisible[p]])),
+      show: false,
+    },
+    grid: [
+      { left: '8%', right: '3%', top: '4%', height: '52%' },
+      { left: '8%', right: '3%', top: '68%', height: '22%' },
+    ],
+    xAxis: [
+      { type: 'category', data: dates, gridIndex: 0, axisLabel: { show: false }, axisLine: { lineStyle: { color: '#1e2d3d' } }, axisTick: { show: false } },
+      { type: 'category', data: dates, gridIndex: 1, axisLabel: { color: '#607d8b', fontSize: 10 }, axisLine: { lineStyle: { color: '#1e2d3d' } }, axisTick: { show: false } },
+    ],
+    yAxis: [
+      { scale: true, gridIndex: 0, splitLine: { lineStyle: { color: '#1e2d3d' } }, axisLabel: { color: '#607d8b', fontSize: 10 } },
+      { scale: true, gridIndex: 1, splitLine: { show: false }, axisLabel: { color: '#607d8b', fontSize: 10 } },
+    ],
+    dataZoom: [
+      { type: 'inside', xAxisIndex: [0, 1], start: 60, end: 100 },
+    ],
+    series: allSeries,
+  }, true);
+}
+
+function toggleMA(period, btn) {
+  maVisible[period] = !maVisible[period];
+  btn.classList.toggle('active');
+  renderKline();
+}
+
+function switchKline(sym) {
+  currentKlineSym = sym;
+  document.querySelectorAll('.kline-tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.sym === sym);
+  });
+  loadKline(sym);
+}
+
+// ── Rounds ──
+async function loadRounds() {
+  try {
+    const data = await cachedFetch(`${API}/api/rounds`, 30000);
+    const tbody = document.getElementById('roundsBody');
+    if (!data || !data.length) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#607d8b;padding:32px">暂无轮次记录</td></tr>';
+      return;
+    }
+    const statusMap = { active: ['进行中','positive'], completed: ['已完成','negative'], pending: ['等待中','#ffca28'] };
+    tbody.innerHTML = data.map(r => {
+      const [label, color] = statusMap[r.status] || [r.status, '#90a4ae'];
+      return `<tr>
+        <td style="font-weight:600">R${r.round_id}</td>
+        <td style="color:#90a4ae;font-size:12px">${(r.start_date||'').substring(0,16)}</td>
+        <td style="color:#90a4ae;font-size:12px">${(r.end_date||'-').substring(0,16)}</td>
+        <td style="color:${color};font-weight:600">${label}</td>
+      </tr>`;
+    }).join('');
+  } catch(e) { showToast('轮次数据加载失败', 'error'); console.error('rounds error', e); }
+}
+
+// ── Eliminations ──
+async function loadEliminations() {
+  try {
+    const data = await cachedFetch(`${API}/api/eliminations?limit=20`, 30000);
+    const tbody = document.getElementById('elimBody');
+    if (!data.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#607d8b;padding:32px">暂无淘汰记录</td></tr>';
+      return;
+    }
+    tbody.innerHTML = data.map(e => {
+      const analysis = typeof e.failure_analysis === 'string' ? JSON.parse(e.failure_analysis) : (e.failure_analysis||{});
+      return `<tr>
+        <td style="font-weight:600">${e.name}</td>
+        <td>${formatRet(e.return_pct)}</td>
+        <td style="color:#90a4ae;font-size:12px">${analysis.summary||'-'}</td>
+        <td style="color:#607d8b">R${e.round_id}</td>
+        <td style="color:#607d8b;font-size:11px">${(e.eliminated_at||'').substring(0,16)}</td>
+      </tr>`;
+    }).join('');
+  } catch(e) { showToast('淘汰记录加载失败', 'error'); console.error('elim error', e); }
+}
+
+// ── Status polling ──
+async function loadStatus() {
+  try {
+    const resp = await fetch(`${API}/api/status`);
+    allStatus = await resp.json();
+
+    const meta = document.getElementById('meta');
+    const total = allStatus.total_contestants || 0;
+    const round = allStatus.round_id || '?';
+    const session = allStatus.market_session || 'closed';
+    const si = SESSION_MAP[session] || SESSION_MAP.closed;
+    const ticks = allStatus.tick_count || 0;
+    const interval = allStatus.tick_interval || 10;
+    const running = allStatus.running;
+    const stateStr = running ? '运行中' : '已停止';
+    const marketOpen = allStatus.market_open;
+
+    const marketBadge = marketOpen
+      ? '<span class="market-badge open">开市</span>'
+      : '<span class="market-badge closed">休市</span>';
+
+    meta.innerHTML = `Round <b>#${round}</b> &middot; ${si.label} ${marketBadge} &middot; ${stateStr} &middot; ${ticks} ticks &middot; ${interval}s &middot; <b>${total}</b> 选手`;
+
+    const dot = document.getElementById('stateDot');
+    dot.className = 'state-dot ' + (running ? 'running' : 'stopped');
+    document.getElementById('stateLabel').textContent = stateStr;
+    document.getElementById('tickInput').value = interval;
+
+    document.getElementById('contestantCount').textContent = `${total} 选手`;
+    document.getElementById('roundBadge').textContent = `Round #${round}`;
+
+    document.getElementById('btnStart').disabled = running;
+    document.getElementById('btnPause').disabled = !running;
+
+    renderPrices(allStatus.latest_prices);
+    rankingsData = allStatus.rankings || [];
+    renderRankings(rankingsData);
+    renderStats(allStatus.rankings);
+    buildNameIdMap();
+    updateLastUpdateTime();
+  } catch(e) { showToast('状态数据加载失败', 'error'); console.error('status error', e); }
+}
+
+function updateLastUpdateTime() {
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  document.getElementById('lastUpdate').innerHTML = `<span class="refresh-dot"></span>${timeStr}`;
+}
+
+// ── Match controls ──
+async function matchStart() {
+  try {
+    await fetch(`${API}/api/match/start`, { method:'POST' });
+    await loadStatus();
+  } catch(e) { showToast('启动失败', 'error'); console.error('start error', e); }
+}
+async function matchPause() {
+  try {
+    await fetch(`${API}/api/match/pause`, { method:'POST' });
+    await loadStatus();
+  } catch(e) { showToast('暂停失败', 'error'); console.error('pause error', e); }
+}
+async function matchStop() {
+  if (!confirm('确定要停止比赛吗？')) return;
+  try {
+    await fetch(`${API}/api/match/stop`, { method:'POST' });
+    await loadStatus();
+  } catch(e) { showToast('停止失败', 'error'); console.error('stop error', e); }
+}
+
+async function setTickInterval() {
+  const val = parseInt(document.getElementById('tickInput').value);
+  if (!val || val < 5 || val > 600) { showToast('Tick间隔必须在 5-600 秒之间', 'info'); return; }
+  try {
+    await fetch(`${API}/api/match/tick-interval`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ interval: val }),
+    });
+    showToast(`Tick 间隔已设为 ${val}s`, 'success');
+    await loadStatus();
+  } catch(e) { showToast('设置 Tick 间隔失败', 'error'); console.error('tick error', e); }
+}
+
+async function forceDailyEval() {
+  const st = document.getElementById('evalStatus');
+  st.textContent = '评比中...';
+  try {
+    await fetch(`${API}/api/force-daily-eval`, { method:'POST' });
+    st.textContent = '完成';
+    _cache.delete(`${API}/api/curves`);
+    _cache.delete(`${API}/api/eliminations?limit=20`);
+    showToast('盘后评比完成', 'success');
+    loadStatus(); loadCurves(); loadEliminations();
+  } catch(e) { st.textContent = '失败'; showToast('盘后评比失败', 'error'); }
+  setTimeout(() => st.textContent = '', 3000);
+}
+
+async function resetArena() {
+  if (!confirm('确定要重置竞技场吗？这将停止当前比赛。')) return;
+  if (!confirm('再次确认：比赛将被停止，是否继续？')) return;
+  try {
+    await fetch(`${API}/api/match/stop`, { method:'POST' });
+    _cache.clear();
+    currentZoomStart = 0;
+    currentZoomEnd = 100;
+    showToast('竞技场已重置', 'success');
+    await loadStatus();
+    loadCurves();
+    loadEliminations();
+    loadRounds();
+  } catch(e) { showToast('重置失败: ' + e.message, 'error'); }
+}
+
+// ── Contestant modal (enhanced with mini chart, P&L and summary) ──
+function openContestantModal(name) {
+  const overlay = document.getElementById('modalOverlay');
+  const body = document.getElementById('modalBody');
+  document.getElementById('modalTitle').textContent = name;
+  body.innerHTML = '<div class="loading">加载中...</div>';
+  overlay.classList.add('show');
+
+  const cid = nameToId[name];
+  if (!cid) {
+    body.innerHTML = '<p style="color:#607d8b">未找到该选手ID</p>';
+    return;
+  }
+
+  Promise.all([
+    fetch(`${API}/api/contestant/${cid}`).then(r => r.json()),
+    fetch(`${API}/api/trades/${cid}`).then(r => r.json()),
+    cachedFetch(`${API}/api/curves`, 15000).catch(() => null),
+  ]).then(([c, trades, curvesData]) => {
+    let html = '';
+
+    // Description
+    html += `<div class="modal-section"><h3>策略描述</h3><p>${c.description || '暂无描述'}</p></div>`;
+
+    // Summary cards — compute total assets from cash + holdings market value
+    let holdings = c.holdings || {};
+    if (typeof holdings === 'string') try { holdings = JSON.parse(holdings); } catch(e) { holdings = {}; }
+    const holdPnlMap = calcHoldingPnl(holdings, latestPrices);
+    // Total holdings market value: qty * current price (or avg_cost as fallback)
+    const holdingsMv = Object.entries(holdings).reduce((sum, [sym, h]) => {
+      const price = (holdPnlMap[sym] && holdPnlMap[sym].price) || latestPrices[sym] || h.avg_cost || 0;
+      return sum + (h.qty || 0) * price;
+    }, 0);
+    const mv = (c.cash || 0) + holdingsMv;
+    const initCap = c.initial_capital || 20000;
+    const retPct = ((mv - initCap) / initCap * 100);
+    const totalUnrealized = Object.values(holdPnlMap).reduce((sum, p) => sum + p.pnl, 0);
+    const totalTrades = (trades && trades.length) || 0;
+    const buyTrades = trades ? trades.filter(t => t.side === 'buy').length : 0;
+    const sellTrades = trades ? trades.filter(t => t.side === 'sell').length : 0;
+    const totalPnl = trades ? trades.reduce((sum, t) => sum + (t.pnl || 0), 0) : 0;
+
+    html += `<div class="modal-section"><h3>账户概览</h3><div class="contestant-summary">
+      <div class="summary-item"><div class="s-label">总资产</div><div class="s-value neutral">$${mv.toLocaleString(undefined,{maximumFractionDigits:0})}</div></div>
+      <div class="summary-item"><div class="s-label">总收益率</div><div class="s-value ${retPct >= 0 ? 'profit' : 'loss'}">${retPct >= 0 ? '+' : ''}${retPct.toFixed(2)}%</div></div>
+      <div class="summary-item"><div class="s-label">未实现盈亏</div><div class="s-value ${totalUnrealized >= 0 ? 'profit' : 'loss'}">${formatMoney(totalUnrealized)}</div></div>
+      <div class="summary-item"><div class="s-label">已实现盈亏</div><div class="s-value ${totalPnl >= 0 ? 'profit' : 'loss'}">${formatMoney(totalPnl)}</div></div>
+      <div class="summary-item"><div class="s-label">交易笔数</div><div class="s-value neutral">${totalTrades}</div></div>
+      <div class="summary-item"><div class="s-label">买入 / 卖出</div><div class="s-value neutral" style="font-size:14px">${buyTrades} / ${sellTrades}</div></div>
+      ${c.trade_stats ? `<div class="summary-item"><div class="s-label">胜率</div><div class="s-value neutral" style="font-size:14px">${formatWinRate(c.trade_stats.win_rate, c.trade_stats.win_count, c.trade_stats.loss_count, c.trade_stats.total_trades)}</div></div>
+      <div class="summary-item"><div class="s-label">最佳交易</div><div class="s-value profit" style="font-size:14px">${c.trade_stats.best_trade != null ? formatMoney(c.trade_stats.best_trade) : '-'}</div></div>
+      <div class="summary-item"><div class="s-label">最差交易</div><div class="s-value loss" style="font-size:14px">${c.trade_stats.worst_trade != null ? formatMoney(c.trade_stats.worst_trade) : '-'}</div></div>` : ''}
+    </div></div>`;
+
+    // Mini equity curve
+    if (curvesData && curvesData.series && curvesData.dates) {
+      const contestantSeries = curvesData.series.find(s => s.name === name);
+      if (contestantSeries && contestantSeries.values.some(v => v != null)) {
+        html += `<div class="modal-section"><h3>资产走势</h3><div class="modal-mini-chart"><div id="modalMiniChart" style="width:100%;height:180px"></div></div></div>`;
+      }
+    }
+
+    // Meta info
+    html += `<div class="modal-section"><h3>基本信息</h3><p>`
+      + `Generation: G${c.generation||0} &nbsp;|&nbsp; Symbol: ${c.symbol||'-'} &nbsp;|&nbsp; Status: ${c.status||'-'}<br>`
+      + `Initial Capital: $${(initCap).toLocaleString()} &nbsp;|&nbsp; Cash: $${(c.cash||0).toLocaleString()}<br>`;
+    let pids = c.parent_ids;
+    if (typeof pids === 'string') try { pids = JSON.parse(pids); } catch(e) { pids = []; }
+    if (Array.isArray(pids) && pids.length) {
+      html += `Parents: ${pids.join(', ')}<br>`;
+    }
+    html += `Created: ${(c.created_at||'').substring(0,16)}</p></div>`;
+
+    // Holdings with P&L
+    const holdKeys = Object.keys(holdings);
+    if (holdKeys.length) {
+      html += `<div class="modal-section"><h3>持仓详情</h3><div class="holdings-grid">`;
+      holdKeys.forEach(sym => {
+        const h = holdings[sym];
+        const pnl = holdPnlMap[sym];
+        const currentPrice = pnl ? pnl.price : (latestPrices[sym] || 0);
+        const unrealizedPnl = pnl ? pnl.pnl : 0;
+        const unrealizedPct = pnl ? pnl.pnlPct : 0;
+        const direction = unrealizedPnl >= 0 ? 'up' : 'down';
+        const pnlBadge = pnl
+          ? `<span class="hold-pnl-badge ${direction}">${unrealizedPnl >= 0 ? '+' : ''}${unrealizedPct.toFixed(1)}%</span>`
+          : '';
+        html += `<div class="holding-card">
+          <div class="sym-name">${sym} ${pnlBadge}</div>
+          <div class="detail">
+            <div class="pnl-row"><span>数量</span><span>${h.qty}</span></div>
+            <div class="pnl-row"><span>成本价</span><span>$${(h.avg_cost||0).toFixed(2)}</span></div>
+            <div class="pnl-row"><span>现价</span><span>$${currentPrice.toFixed(2)}</span></div>
+            <div class="pnl-row"><span>浮动盈亏</span><span class="pnl-val ${direction}">${formatMoney(unrealizedPnl)}</span></div>
+          </div>
+        </div>`;
+      });
+      html += `</div></div>`;
+    } else {
+      html += `<div class="modal-section"><h3>持仓详情</h3><p>空仓</p></div>`;
+    }
+
+    // Source code
+    if (c.source_code) {
+      html += `<div class="modal-section"><h3>源代码</h3><div class="code-block">${escapeHtml(c.source_code)}</div></div>`;
+    }
+
+    // Trades — paginated + filterable
+    const allTrades = (trades || []).slice().reverse(); // newest first
+    const symbols = [...new Set(allTrades.map(t => t.symbol))].sort();
+    const PAGE_SIZE = 15;
+    if (allTrades.length) {
+      html += `<div class="modal-section"><h3>交易记录 <span style="font-size:12px;color:#607d8b">(${allTrades.length}笔)</span></h3>
+        <div class="trade-filters">
+          <span>筛选:</span>
+          <select id="tradeFilterSymbol"><option value="">全部股票</option>${symbols.map(s=>`<option value="${s}">${s}</option>`).join('')}</select>
+          <select id="tradeFilterSide"><option value="">全部方向</option><option value="buy">买入</option><option value="sell">卖出</option></select>
+        </div>
+        <div id="tradePagerTop"></div>
+        <div style="overflow-x:auto"><table class="trades-table">
+          <thead><tr><th>时间</th><th>股票</th><th>方向</th><th>数量</th><th>价格</th><th>PnL</th></tr></thead>
+          <tbody id="tradeBody"></tbody>
+        </table></div>
+        <div id="tradePagerBottom"></div>
+      </div>`;
+    }
+
+    body.innerHTML = html;
+
+    // Render trade pagination after DOM update
+    if (allTrades && allTrades.length) {
+      const PAGE_SIZE = 15;
+      let _tpage = 1, _fsym = '', _fside = '';
+      const _filtered = () => allTrades.filter(t =>
+        (!_fsym || t.symbol === _fsym) && (!_fside || t.side === _fside));
+      const _totalPages = () => Math.max(1, Math.ceil(_filtered().length / PAGE_SIZE));
+      function _renderPage() {
+        const items = _filtered();
+        const pages = _totalPages();
+        if (_tpage > pages) _tpage = pages;
+        const start = (_tpage - 1) * PAGE_SIZE;
+        const slice = items.slice(start, start + PAGE_SIZE);
+        const tbody = document.getElementById('tradeBody');
+        if (!tbody) return;
+        tbody.innerHTML = slice.map(t => {
+          const sc = t.side === 'buy' ? 'positive' : 'negative';
+          const sl = t.side === 'buy' ? '买入' : '卖出';
+          const pnl = t.pnl != null ? (t.pnl >= 0 ? `<span class="positive">+$${t.pnl.toFixed(2)}</span>` : `<span class="negative">$${t.pnl.toFixed(2)}</span>`) : '-';
+          const ts = (t.timestamp || '').replace('T',' ').substring(0,16);
+          return `<tr><td style="color:#607d8b">${ts}</td><td style="font-weight:600">${t.symbol}</td><td class="${sc}">${sl}</td><td>${t.qty}</td><td>$${t.price.toFixed(2)}</td><td>${pnl}</td></tr>`;
+        }).join('');
+        // pager HTML
+        const pagerHtml = pages > 1 ? (() => {
+          let h = `<button ${_tpage<=1?'disabled':''} onclick="window._tradePage(${_tpage-1})">‹ 上一页</button>`;
+          h += `<select onchange="window._tradePage(+this.value)">`;
+          for (let i = 1; i <= pages; i++) h += `<option value="${i}" ${i===_tpage?'selected':''}>${i}</option>`;
+          h += `</select>`;
+          h += `<span class="page-info">${_tpage}/${pages} 页 (${items.length}笔)</span>`;
+          h += `<button ${_tpage>=pages?'disabled':''} onclick="window._tradePage(${_tpage+1})">下一页 ›</button>`;
+          return h;
+        })() : `<span class="page-info">共 ${items.length} 笔</span>`;
+        const top = document.getElementById('tradePagerTop');
+        const bot = document.getElementById('tradePagerBottom');
+        if (top) top.innerHTML = `<div class="trade-pager">${pagerHtml}</div>`;
+        if (bot) bot.innerHTML = `<div class="trade-pager">${pagerHtml}</div>`;
+      }
+      window._tradePage = (p) => { _tpage = p; _renderPage(); };
+      const symSel = document.getElementById('tradeFilterSymbol');
+      const sideSel = document.getElementById('tradeFilterSide');
+      if (symSel) symSel.onchange = () => { _fsym = symSel.value; _tpage = 1; _renderPage(); };
+      if (sideSel) sideSel.onchange = () => { _fside = sideSel.value; _tpage = 1; _renderPage(); };
+      _renderPage();
+    }
+
+    // Render mini chart after DOM update
+    if (curvesData && curvesData.series && curvesData.dates) {
+      const contestantSeries = curvesData.series.find(s => s.name === name);
+      if (contestantSeries && contestantSeries.values.some(v => v != null)) {
+        const miniEl = document.getElementById('modalMiniChart');
+        if (miniEl) {
+          if (modalMiniChart) { modalMiniChart.dispose(); }
+          modalMiniChart = echarts.init(miniEl, 'dark');
+          const initCap = curvesData.initial_capital || 20000;
+          // Dynamic Y-axis range from data ±5%
+          const validVals = contestantSeries.values.filter(v => v != null);
+          const dataMin = Math.min(...validVals);
+          const dataMax = Math.max(...validVals);
+          const margin = Math.max((dataMax - dataMin) * 0.05, 100);
+          modalMiniChart.setOption({
+            backgroundColor: '#0d1117',
+            grid: { left: 60, right: 12, top: 12, bottom: 24 },
+            xAxis: {
+              type: 'category', data: curvesData.dates,
+              axisLabel: { color: '#607d8b', fontSize: 9, interval: Math.floor(curvesData.dates.length / 5) },
+              axisLine: { lineStyle: { color: '#1e2d3d' } },
+              axisTick: { show: false },
+            },
+            yAxis: {
+              type: 'value',
+              min: Math.floor(dataMin - margin),
+              max: Math.ceil(dataMax + margin),
+              splitLine: { lineStyle: { color: '#1e2d3d44' } },
+              axisLabel: { color: '#607d8b', fontSize: 9, formatter: v => '$' + (v/1000).toFixed(1) + 'k' },
+            },
+            tooltip: {
+              trigger: 'axis',
+              backgroundColor: '#1a2332', borderColor: '#2a3a4d',
+              textStyle: { color: '#e0e0e0', fontSize: 11 },
+              formatter: params => `$${Number(params[0].value).toLocaleString(undefined,{maximumFractionDigits:0})}`,
+            },
+            series: [
+              {
+                type: 'line', data: contestantSeries.values, smooth: true, symbol: 'none',
+                lineStyle: { width: 2, color: '#4fc3f7' },
+                areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+                  colorStops: [{offset: 0, color: 'rgba(79,195,247,0.2)'}, {offset: 1, color: 'rgba(79,195,247,0)'}] } },
+              },
+              {
+                type: 'line', data: curvesData.dates.map(() => initCap), symbol: 'none',
+                lineStyle: { width: 1, color: '#455a64', type: 'dashed' },
+              },
+            ],
+          }, true);
+        }
+      }
+    }
+  }).catch(e => {
+    body.innerHTML = `<p style="color:#ef5350">加载失败: ${e.message}</p>`;
+  });
+}
+
+function closeModal() {
+  document.getElementById('modalOverlay').classList.remove('show');
+  if (modalMiniChart) { modalMiniChart.dispose(); modalMiniChart = null; }
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeModal();
+});
+
+// ── Init ──
+async function init() {
+  await loadStatus();
+  buildNameIdMap();
+  loadCurves();
+  loadKline(currentKlineSym);
+  loadEliminations();
+  loadRounds();
+
+  setInterval(loadStatus, 15000);
+  setInterval(loadCurves, 15000);
+  setInterval(() => loadKline(currentKlineSym), 15000);
+  setInterval(loadEliminations, 30000);
+  setInterval(loadRounds, 60000);
+}
+
+init();
+</script>
+</body>
+</html>
