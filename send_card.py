@@ -4,7 +4,7 @@ import json
 import sys
 import requests
 
-APP_ID = "REDACTED"
+APP_ID = os.environ.get("FEISHU_APP_ID", "")
 
 
 def get_app_secret() -> str:
