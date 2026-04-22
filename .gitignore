@@ -4,8 +4,10 @@ __pycache__/
 venv/
 *.db
 *.db-journal
+*.db.bak*
 .env
 *.egg-info/
 dist/
 build/
 .cache/
+
