@@ -18,6 +18,18 @@ class Signal(Enum):
     HOLD = "hold"
 
 
+# Default risk parameters for paper trading
+DEFAULT_RISK_PARAMS = {
+    "max_position_pct": 0.30,
+    "daily_loss_limit_pct": 0.05,
+    "take_profit_pct": 0.15,
+    "stop_loss_pct": 0.08,
+    "cooldown_ticks": 3,
+    "stale_ticks": 60,
+    "stale_threshold": 0.02,
+}
+
+
 @dataclass
 class StrategyContext:
     """All information available to a strategy for decision making.
@@ -45,6 +57,12 @@ class StrategyContext:
     avg_pnl_per_trade: float = 0.0
     recent_trades: list = field(default_factory=list)  # last 20 trades [{side, qty, price, pnl}]
     total_pnl: float = 0.0
+    total_fees: float = 0.0         # cumulative trading fees paid
+
+    # ── Fee schedule (static, for strategy awareness) ──
+    fee_per_share_buy: float = 0.008    # ~$0.008/share buy-side (platform + handling, commission WAIVED)
+    fee_per_share_sell: float = 0.0082  # ~$0.0082/share sell-side (+ SEC + TAF, commission WAIVED)
+    fee_min_per_order: float = 1.0      # minimum fee per order (platform min $1.00)
 
     # ── Time ──
     tick_index: int = 0             # which tick in current round

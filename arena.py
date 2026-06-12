@@ -14,6 +14,7 @@ import random
 import statistics
 from datetime import datetime, timezone, timedelta
 
+from fee_schedule import estimate_fee_total
 from data_feed import DataFeed, get_market_session
 from db import ArenaDB
 from strategies.strategy_context import (
@@ -22,6 +23,7 @@ from strategies.strategy_context import (
 )
 from strategies.llm_generator import generate_random_strategy, mutate_strategy
 from strategies.namer import generate_unique_name
+from paper_trader import PaperTrader
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +48,7 @@ class Contestant:
             else holdings_json
         )
         self.generation = generation
+        self.total_fees = 0.0  # cumulative trading fees paid
 
         self.strategy: StrategyInterface | None = None
         if source_code:
@@ -61,12 +64,19 @@ class Contestant:
 
     def buy(self, symbol: str, price: float, qty: int) -> bool:
         cost = qty * price
-        if cost > self.cash:
-            qty = int(self.cash / price)
+        fee = estimate_fee_total("buy", qty, price)
+        total_cost = cost + fee
+        if total_cost > self.cash:
+            # Try reducing qty to fit within cash (including fee)
+            qty = int((self.cash - 1.00) / (price + price * 0.013))  # conservative fee estimate
             if qty <= 0:
                 return False
             cost = qty * price
-        self.cash -= cost
+            fee = estimate_fee_total("buy", qty, price)
+            total_cost = cost + fee
+            if total_cost > self.cash or qty <= 0:
+                return False
+        self.cash -= total_cost  # deduct cost + fee
         if symbol in self.holdings:
             old = self.holdings[symbol]
             total_qty = old["qty"] + qty
@@ -74,6 +84,7 @@ class Contestant:
             self.holdings[symbol] = {"qty": total_qty, "avg_cost": avg}
         else:
             self.holdings[symbol] = {"qty": qty, "avg_cost": price}
+        self.total_fees += fee
         return True
 
     def sell(self, symbol: str, price: float, qty: int) -> float:
@@ -85,11 +96,13 @@ class Contestant:
             return 0
         proceeds = qty * price
         cost_basis = qty * h["avg_cost"]
-        pnl = proceeds - cost_basis
-        self.cash += proceeds
+        fee = estimate_fee_total("sell", qty, price)
+        pnl = proceeds - cost_basis - fee  # deduct fee from PnL
+        self.cash += proceeds - fee  # deduct fee from cash received
         h["qty"] -= qty
         if h["qty"] < 0.001:
             del self.holdings[symbol]
+        self.total_fees += fee
         return pnl
 
     def market_value(self, prices: dict) -> float:
@@ -122,6 +135,20 @@ class ArenaEngine:
 
         self._was_trading = False
         self._last_eval_date = None
+
+        # Paper trader
+        self.paper_trader: PaperTrader | None = None
+        if config.get("paper_trading", {}).get("enabled", True):
+            try:
+                self.paper_trader = PaperTrader(
+                    db=self.db, data_feed=self.data_feed,
+                    symbols=self.symbols,
+                )
+                self.paper_trader.load_champion_strategy()
+                logger.info("Paper trader initialized")
+            except Exception as e:
+                logger.warning(f"Paper trader init failed: {e}")
+                self.paper_trader = None
 
     # ── Init ──
 
@@ -290,6 +317,7 @@ class ArenaEngine:
                     avg_pnl_per_trade=avg_pnl, recent_trades=recent,
                     total_pnl=total_pnl, tick_index=self.tick_count,
                     day_return_pct=day_ret,
+                    total_fees=c.total_fees,
                 )
 
                 try:
@@ -322,6 +350,13 @@ class ArenaEngine:
             self.db.save_contestant_snapshots(self.round_id, snaps)
         self.tick_count += 1
 
+        # Paper trading tick
+        if self.paper_trader:
+            try:
+                self.paper_trader.process_tick(self.round_id, self._latest_prices)
+            except Exception as e:
+                logger.error(f"Paper trader tick error: {e}", exc_info=True)
+
     def _sync(self, c: Contestant):
         self.db.update_contestant_portfolio(c.cid, c.cash, c.holdings)
 
@@ -334,8 +369,26 @@ class ArenaEngine:
             return
 
         logger.info(f"=== DAILY POST-MARKET: {today} ET ===")
+
+        # Paper trader daily summary
+        if self.paper_trader:
+            try:
+                summary = self.paper_trader.daily_summary(self.round_id)
+                logger.info(f"Paper daily summary: {summary}")
+            except Exception as e:
+                logger.error(f"Paper daily summary error: {e}")
+
         elim_summary = self._daily_evaluate()
         self._daily_cleanup()
+
+        # Activate new champion for paper trading
+        if self.paper_trader:
+            try:
+                self.paper_trader.activate_champion_strategy()
+                self.paper_trader.reset_daily_state()
+            except Exception as e:
+                logger.error(f"Paper champion activation error: {e}")
+
         self._daily_report(elim_summary)
         self.data_feed.clear_cache()
         self._last_eval_date = today
@@ -507,6 +560,7 @@ class ArenaEngine:
                 "win_count": win_count,
                 "loss_count": total_sells - win_count,
                 "win_rate": win_rate,
+                "total_fees": round(c.total_fees, 2),
             })
         rankings.sort(key=lambda x: x["return_pct"], reverse=True)
 
@@ -521,6 +575,7 @@ class ArenaEngine:
             "symbols": self.symbols,
             "rankings": rankings,
             "latest_prices": {s: round(p, 2) for s, p in self._latest_prices.items()},
+            "paper_trading": self.paper_trader is not None,
         }
 
     # ── Main Loop ──
@@ -537,6 +592,12 @@ class ArenaEngine:
                     if not self._was_trading:
                         logger.info("Market OPEN — starting ticks")
                         self.data_feed.clear_cache()
+                        # Reset paper trader daily state
+                        if self.paper_trader:
+                            try:
+                                self.paper_trader.reset_daily_state()
+                            except Exception as e:
+                                logger.error(f"Paper daily reset error: {e}")
                     self._was_trading = True
                     self.process_tick()
                     await asyncio.sleep(self.tick_interval)

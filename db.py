@@ -406,3 +406,162 @@ class ArenaDB:
         ).fetchall()
         conn.close()
         return [dict(r) for r in rows]
+
+    # ── Paper Trading ──
+
+    def get_paper_symbols(self) -> list[dict]:
+        conn = self._conn()
+        rows = conn.execute("SELECT * FROM paper_symbols ORDER BY id").fetchall()
+        conn.close()
+        return [dict(r) for r in rows]
+
+    def add_paper_symbol(self, symbol: str, name: str = '', exchange: str = ''):
+        conn = self._conn()
+        conn.execute(
+            "INSERT OR IGNORE INTO paper_symbols (symbol, name, exchange, added_at) VALUES (?, ?, ?, ?)",
+            (symbol, name, exchange, self._now()),
+        )
+        conn.commit()
+        conn.close()
+
+    def get_paper_trades(self, limit: int = 200) -> list[dict]:
+        conn = self._conn()
+        rows = conn.execute(
+            "SELECT * FROM paper_trades ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+        conn.close()
+        return [dict(r) for r in rows]
+
+    def save_paper_trade(self, symbol: str, side: str, qty: float, price: float,
+                         pnl: float = 0, strategy_name: str = '', order_id: str = '',
+                         round_id: int = 0):
+        conn = self._conn()
+        conn.execute(
+            """INSERT INTO paper_trades
+               (symbol, side, qty, price, pnl, strategy_name, longbridge_order_id, round_id, timestamp)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (symbol, side, qty, price, pnl, strategy_name, order_id, round_id, self._now()),
+        )
+        conn.commit()
+        conn.close()
+
+    def get_paper_snapshots(self, limit: int = 5000) -> list[dict]:
+        conn = self._conn()
+        rows = conn.execute(
+            "SELECT * FROM paper_snapshots ORDER BY id ASC LIMIT ?", (limit,)
+        ).fetchall()
+        conn.close()
+        return [dict(r) for r in rows]
+
+    def save_paper_snapshot(self, market_value: float, cash: float, holdings: dict = None):
+        conn = self._conn()
+        conn.execute(
+            "INSERT INTO paper_snapshots (market_value, cash, holdings, timestamp) VALUES (?, ?, ?, ?)",
+            (market_value, cash, json.dumps(holdings or {}), self._now()),
+        )
+        conn.commit()
+        conn.close()
+
+    def get_active_paper_strategy(self) -> dict | None:
+        conn = self._conn()
+        row = conn.execute(
+            "SELECT * FROM paper_strategy WHERE status='active' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        conn.close()
+        return dict(row) if row else None
+
+    def activate_paper_strategy(self, name: str, source_code: str, description: str = '',
+                                 risk_params: dict = None):
+        conn = self._conn()
+        # Deactivate previous
+        conn.execute("UPDATE paper_strategy SET status='inactive', deactivated_at=? WHERE status='active'",
+                     (self._now(),))
+        conn.execute(
+            """INSERT INTO paper_strategy (strategy_name, source_code, description, activated_at, status, risk_params)
+               VALUES (?, ?, ?, ?, 'active', ?)""",
+            (name, source_code, description[:200], self._now(),
+             json.dumps(risk_params or {})),
+        )
+        conn.commit()
+        conn.close()
+
+    def get_paper_config(self, key: str, default: str = None) -> str | None:
+        conn = self._conn()
+        row = conn.execute("SELECT value FROM paper_config WHERE key=?", (key,)).fetchone()
+        conn.close()
+        return row["value"] if row else default
+
+    def save_arena_config(self, section: str, data: dict):
+        conn = self._conn()
+        conn.execute(
+            "INSERT OR REPLACE INTO arena_config (key, value, updated_at) VALUES (?, ?, ?)",
+            (section, json.dumps(data, ensure_ascii=False), self._now()),
+        )
+        conn.commit()
+        conn.close()
+
+    def set_arena_config_value(self, key: str, value: str):
+        conn = self._conn()
+        conn.execute(
+            "INSERT OR REPLACE INTO arena_config (key, value, updated_at) VALUES (?, ?, ?)",
+            (key, value, self._now()),
+        )
+        conn.commit()
+        conn.close()
+
+    def get_arena_config_section(self, section: str) -> dict:
+        conn = self._conn()
+        row = conn.execute("SELECT value FROM arena_config WHERE key=?", (section,)).fetchone()
+        conn.close()
+        if row:
+            try:
+                return json.loads(row["value"])
+            except (json.JSONDecodeError, TypeError):
+                return {}
+        return {}
+
+    # ── Chat ──
+
+    def get_chat_messages(self, limit: int = 50) -> list[dict]:
+        conn = self._conn()
+        rows = conn.execute(
+            "SELECT * FROM chat_messages ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+        conn.close()
+        return [dict(r) for r in rows]
+
+    def save_chat_message(self, contestant_id: int, name: str, bio: str,
+                          message: str, round_id: int, trade_info: str = ''):
+        conn = self._conn()
+        conn.execute(
+            """INSERT INTO chat_messages
+               (contestant_id, contestant_name, bio, message, round_id, created_at, trade_info)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (contestant_id, name, bio, message, round_id, self._now(), trade_info),
+        )
+        conn.commit()
+        conn.close()
+
+    # ── Risk Params ──
+
+    def get_contestant_risk_params(self, cid: int) -> dict:
+        conn = self._conn()
+        row = conn.execute(
+            "SELECT risk_params FROM contestants WHERE contestant_id=?", (cid,)
+        ).fetchone()
+        conn.close()
+        if row and row["risk_params"]:
+            try:
+                return json.loads(row["risk_params"])
+            except (json.JSONDecodeError, TypeError):
+                pass
+        return {}
+
+    def save_contestant_risk_params(self, cid: int, params: dict):
+        conn = self._conn()
+        conn.execute(
+            "UPDATE contestants SET risk_params=? WHERE contestant_id=?",
+            (json.dumps(params), cid),
+        )
+        conn.commit()
+        conn.close()

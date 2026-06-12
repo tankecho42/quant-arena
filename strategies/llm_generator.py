@@ -102,9 +102,20 @@ Available ctx fields:
 - cash: float, holdings_qty: float, holdings_avg_cost: float, portfolio_value: float
 - total_trades: int, win_rate: float (0-1), avg_pnl_per_trade: float
 - recent_trades: list[dict] (last 20: {side, qty, price, pnl})
-- total_pnl: float, tick_index: int, day_return_pct: float
+- total_pnl: float, total_fees: float, tick_index: int, day_return_pct: float
 - holding_return_pct: float (property), position_value: float (property)
 - position_pct_of_portfolio: float (property)
+- fee_per_share_buy: float (~$0.008), fee_per_share_sell: float (~$0.008), fee_min_per_order: float (~$1.00)
+
+TRADING FEE SCHEDULE (CRITICAL — factor this into your strategy):
+- Commission: $0 (WAIVED)
+- Platform fee: $0.005/share, minimum $1.00 per order
+- External handling: $0.003/share
+- SEC fee (sell only): 0.0000278 × trade value
+- TAF fee (sell only): $0.000166/share
+- Round-trip cost: ~$2.10 per 10 shares traded ($1000 value = ~0.2% friction)
+- IMPORTANT: Trading very small lots (1-3 shares) costs ~$1 per side = proportionally expensive
+- Your strategy MUST account for fees — avoid strategies that trade too frequently with small gains
 
 Helper: You can use `import math` and `import statistics`.
 
@@ -114,6 +125,10 @@ CRITICAL RULES:
   * A 0.5%-1% move is a normal bar. Use thresholds in the 0.3%-2% range, NOT 5%+.
   * Simple momentum (price rising over last 5-10 bars) should be enough to trigger BUY.
   * Don't require multiple rare conditions to align — that causes the strategy to never trade.
+- FEE AWARENESS: Since each round-trip costs ~0.2%, your profit target should exceed this.
+  * Avoid scalping for <0.3% moves — fees will eat all profits
+  * Prefer fewer, larger trades over many tiny trades
+  * Consider fee_per_share_buy/fee_per_share_sell in your position sizing
 - The evaluate() method MUST end with an explicit `return Signal.BUY`, `return Signal.SELL`,
   or `return Signal.HOLD`. NEVER fall through without a return statement.
 - Keep code COMPLETE and self-contained. Every code path must reach a return statement.
@@ -208,6 +223,7 @@ Create a MODIFIED version of this strategy:
 - Keep the core idea but improve it — be creative with the mutation
 - If it was profitable, keep the good parts and refine
 - If it was losing, try a different approach to the same idea
+- IMPORTANT: Account for trading fees (~$1/order, ~0.2% round-trip). Avoid excessive small trades.
 
 Output ONLY the modified Python class code."""
 
@@ -272,6 +288,7 @@ Create a child strategy that:
 - Combines them in a new and creative way
 - Adds at least one novel twist or factor combination
 - Is internally consistent and logically sound
+- IMPORTANT: Factor in trading fees (~$1/order, ~0.2% round-trip). Optimize trade frequency vs size.
 
 Output ONLY the new Python class code."""
 
